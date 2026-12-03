@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+const float COEFFICIENTS[NB_MAT] = {3.0f, 2.0f, 4.0f, 2.0f, 1.0f};
+
+
 static const char *NOMS_POOL[] = {
     "Benali", "Khelifi", "Mansouri", "Bouzid", "Haddad",
     "Brahimi", "Ziani", "Saidi", "Amrani", "Boudjemaa",
