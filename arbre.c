@@ -32,7 +32,7 @@ double inserer_abr(Noeud **racine, Etudiant e)
     return (double)(f - d) / CLOCKS_PER_SEC;
 }
 
-/* ---------- RECHERCHE (boucle) : *nb = nombre d'etudiants ---------- */
+/* ---------- RECHERCHE  ---------- */
 double rechercher_abr(Noeud *racine, float moyenne, int *nb)
 {
     clock_t d, f;
