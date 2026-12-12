@@ -15,7 +15,7 @@
   commentstyle=\color{cm},breaklines=true,tabsize=4,showstringspaces=false,
   frame=single,framerule=0.3pt,aboveskip=3pt,belowskip=3pt}
 \newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#3\linewidth]{#1}\caption{#2}\end{figure}}
-\newcommand{\figtwo}[4]{\noindent\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=\linewidth]{#1}\captionof{figure}{#2}\end{minipage}\hfill\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=\linewidth]{#3}\captionof{figure}{#4}\end{minipage}\par\medskip}
+\newcommand{\figtwo}[4]{\par\noindent\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=.84\linewidth]{#1}\captionof{figure}{#2}\end{minipage}\hfill\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=.84\linewidth]{#3}\captionof{figure}{#4}\end{minipage}\par\medskip}
 \newcommand{\sect}[1]{\clearpage\section{#1}}
 \AtBeginDocument{\renewcommand{\tablename}{Tableau}\renewcommand{\figurename}{Figure}\renewcommand{\contentsname}{Table des matières}}
 
@@ -52,8 +52,8 @@ listes_chainees.h / .c   # S1 : liste chainee (T_Node, T_List) + tri rapide
 tableaux.h / .c          # S2 : tableau trie, tris, dichotomie
 arbre.h / .c             # S3 : ABR (Noeud), suppression 3 cas, top-k
 benchmark.h / .c         # Mesures, fichiers .dat, script gnuplot, bonus tas max
-ui.h / .c                # Interface Raylib (menus, formulaires, courbes)
-main.c                   # Point d'entree
+ui.h / .c                # Interface graphique (menus, formulaires, courbes)
+main.c                   # Fenetre Raylib, boucle principale, chargement/sauvegarde
 etudiants.bin            # Fichier binaire de la base
 \end{lstlisting}
 \subsection{Répartition du travail}
@@ -61,8 +61,8 @@ etudiants.bin            # Fichier binaire de la base
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{8.1cm}@{}}\toprule
 Membre & Rôle principal & Périmètre technique et livrables\\\midrule
 DJEBBAR Malik Rayane & Rapport et S1 & Rédaction complète du rapport ; implémentation de S1 (liste chaînée non triée : ajout, recherche, suppression, tri rapide de liste, top-$k$)\\
-BOUDRAA Ilyes & Interface graphique et \texttt{etudiant.h} & Fenêtre, menus de navigation (S1/S2/S3), formulaires (ajout, recherche, suppression, génération de $n$), tableaux d'affichage paginés, intégration visuelle des courbes ; structure \texttt{Etudiant} (\texttt{etudiant.h})\\
-BOUDRAA Abderrahmane & S2, tris et socle des données & Implémentation de S2 (tableau trié par insertion), recherche dichotomique manuelle, tris manuels (sans \texttt{qsort}), top-$k$ ; générateurs de données (\texttt{rand()}, meilleur et pire cas) et gestionnaire de mémoire global (tests anti-fuites)\\
+BOUDRAA Ilyes & Interface graphique, \texttt{main.c} et \texttt{etudiant.h/.c} & \texttt{main.c} (fenêtre, boucle principale), \texttt{ui.h/ui.c} (menus de navigation S1/S2/S3, formulaires, tableaux paginés, intégration des courbes) et \texttt{etudiant.h/.c} (structure \texttt{Etudiant}, générateurs \texttt{rand()}, meilleur et pire cas, fichier binaire)\\
+BOUDRAA Abderrahmane & S2, tris et socle des données & Implémentation de S2 (tableau trié par insertion), recherche dichotomique manuelle, tris manuels (sans \texttt{qsort}), top-$k$ et gestionnaire de mémoire global (tests anti-fuites)\\
 CHETTOUH Yacine & S3, benchmarks et graphes gnuplot & Implémentation de S3 (ABR indexé sur la moyenne, gestion des doublons, suppression 3 cas, parcours croissant/décroissant, \texttt{detruit\_arbre()}), module de mesures (\texttt{clock()}) et tracé des courbes avec gnuplot\\\bottomrule
 \end{tabular}\end{center}
 
@@ -262,15 +262,15 @@ static void entasser(Etudiant t[],int n,int i){
 \subsection{Génération des données}
 \texttt{creer\_etudiant} calcule la moyenne ; \texttt{generer\_base(n,mode)} tire $n$ étudiants avec \texttt{rand()} selon cinq modes : aléatoire, croissant (pire cas ABR), décroissant (pire cas S2), constant (doublons) et équilibré (ordre médian, meilleur cas ABR).
 \subsection{Persistance binaire}
-\texttt{sauvegarder\_base\_binaire} écrit d'abord le nombre d'étudiants (\texttt{int}) puis le tableau complet avec un seul \texttt{fwrite}. \texttt{charger\_base\_binaire} relit le compteur, vérifie $0<n\le\texttt{MAX\_AFFICHAGE}$, alloue puis lit le tableau ; elle renvoie \texttt{NULL} si le fichier est absent ou invalide. Les trois structures sont reconstruites à partir de ce tableau (\texttt{charger\_dans\_les\_3\_structures}), ce qui garantit qu'elles contiennent exactement les mêmes données.
+\texttt{sauvegarder\_base\_binaire} écrit d'abord le nombre d'étudiants (\texttt{int}) puis le tableau complet avec un seul \texttt{fwrite} ; \texttt{charger\_base\_binaire} relit le compteur, alloue puis lit le tableau (\texttt{NULL} si le fichier est absent ou invalide). Au démarrage, \texttt{main} charge \texttt{etudiants.bin} et \texttt{synchroniser\_structures} reconstruit S1, S2 et S3 à partir du même tableau, donc avec exactement les mêmes données. « Enregistrer .bin \& Quitter » copie S1 dans un tampon et l'écrit ; « Quitter (Laisser .bin vide) » appelle \texttt{vider\_fichier\_binaire}.
 \paragraph{Mémoire.} Chaque \texttt{malloc} a son \texttt{free} : \texttt{detruire\_liste} (S1), \texttt{free} du tableau (S2), \texttt{detruit\_arbre} (S3) ; le benchmark libère à chaque itération tous les objets temporaires.
 \subsection{Interface graphique Raylib}
-\texttt{main} initialise \texttt{rand()} puis appelle \texttt{lancer\_interface\_graphique()}. L'état global est regroupé dans la structure \texttt{UIState} : structure active, vue, mode de génération, champs de saisie, les trois structures et le dernier temps mesuré (affiché dans la barre d'état). Le panneau de gauche choisit la structure (S1, S2, S3), le mode de génération (aléatoire, croissant, décroissant, constant, équilibré) et la vue (liste ou courbes).
+\texttt{main} initialise \texttt{rand()}, crée la fenêtre Raylib (\texttt{InitWindow}, 1240$\times$720 pixels, 60 images par seconde), prépare les champs de saisie avec \texttt{creer\_champ} (\texttt{N}=100, \texttt{K}=10), charge \texttt{etudiants.bin} puis boucle tant que la fenêtre reste ouverte (détails de l'état et des boutons à la page suivante).
 
 \fig{ui_s1_liste.png}{S1 : liste non triée, dans l'ordre d'arrivée (100 étudiants générés)}{.32}
 
 \sect{Interface graphique : fonctionnalités}
-Les boutons du haut permettent de générer $N$ étudiants, d'afficher le top-$K$, de trier, d'ajouter un étudiant (formulaire : nom, prénom, âge, sexe, cinq notes) et de rechercher ou supprimer selon un critère (moyenne, nom, prénom, âge). Les boutons du bas enregistrent la base dans le fichier binaire ou quittent en le laissant vide. Les trois structures contiennent les mêmes données : S2 et S3 présentent les moyennes croissantes (4,69 ; 5,27 ; 5,81\dots), alors que S1 conserve l'ordre d'arrivée.
+L'état global est regroupé dans \texttt{UIState} : structure active, vue (liste ou courbes), mode de génération, mode du panneau du haut (\texttt{ModeUI}), champs \texttt{Champ} typés, les trois structures, le tableau d'affichage (12 lignes visibles, défilement à la molette) et le dernier temps mesuré. Le bouton « Génération » passe au mode suivant parmi les cinq à chaque clic ; \texttt{MAX\_AFFICHAGE}$=20000$ étudiants au plus. Les boutons du haut permettent de générer $N$ étudiants, d'afficher le top-$K$, de trier, d'ajouter un étudiant (formulaire : nom, prénom, âge, sexe, cinq notes) et d'ouvrir le panneau de recherche/suppression (critère moyenne, nom, prénom ou âge ; « Chercher », « Supprimer » et « Tout » qui réaffiche toute la base). En vue courbes, « Précédent » et « Suivant » parcourent les six graphes et « Recalculer » relance les mesures et gnuplot. Les boutons du bas enregistrent la base dans le fichier binaire ou quittent en le laissant vide. Les trois structures contiennent les mêmes données : S2 et S3 présentent les moyennes croissantes (4,69 ; 5,27 ; 5,81\\dots), alors que S1 conserve l'ordre d'arrivée.
 \medskip
 \figtwo{ui_s2_liste.png}{S2 : tableau trié par moyenne croissante}{ui_s3_liste.png}{S3 : ABR, parcours infixe}
 \figtwo{ui_ajout.png}{Formulaire d'ajout d'un étudiant}{ui_recherche.png}{Recherche/suppression par critère}
@@ -283,6 +283,7 @@ Les boutons du haut permettent de générer $N$ étudiants, d'afficher le top-$K
 \item Opérations rapides (recherche) : répétées 200 fois, temps divisé par 200.
 \item Cible de recherche/suppression : étudiant situé au milieu de la base ; top-$k$ avec $k=10$.
 \item Résultats écrits dans six fichiers \texttt{.dat} ; un script \texttt{tracer.gp} est généré et lancé par \texttt{system("gnuplot tracer.gp")}, chaque graphe superposant les courbes des structures.
+\item \textbf{Réinitialisation.} À la fermeture, \texttt{nettoyer\_fichiers\_courbes} supprime les six images \texttt{.png}, les fichiers de mesures \texttt{.dat} et le script \texttt{.gp} : les résultats de complexité de toutes les structures et leurs comparaisons sont effacés, et l'ouverture de la vue « Courbes » suivante relance un test neuf ; « Recalculer » le fait aussi sans quitter.
 \end{itemize}
 \begin{center}\small\renewcommand{\arraystretch}{1.1}
 \begin{tabular}{@{}lccc@{}}\toprule
@@ -348,7 +349,7 @@ Suppression (S1 / S2 / S3) & $O(n)$ / $O(n)$ / $O(\log n)$ & $\times2{,}1$ / $\t
 Affichage trié (S1 / S2 / S3) & $O(n\log n)$ / $O(n)$ / $O(n)$ & $\times2{,}9$ / $\approx0$ / $\times2$\\
 Top-$k$ (S1 / S2, S3 / tas) & $O(n\log n)$ / $O(k)$, $O(h+k)$ / $O(n+k\log n)$ & $\times2{,}9$ / $<0{,}01$ ms / $\times2{,}2$\\\bottomrule
 \end{tabular}\captionof{table}{Complexité théorique et tendance observée}\end{center}
-\subsection*{Conclusion}
+\subsection*{Choix de la structure selon l'usage}
 \begin{itemize}
 \item \textbf{Privilégier les ajouts :} S1 avec insertion en tête ($O(1)$) ; parmi les structures ordonnées, S3 est loin devant S2.
 \item \textbf{Privilégier les recherches :} S2 (dichotomie) ou S3 en $O(\log n)$, contre $O(n)$ pour S1 ; S3 reste préférable si la base évolue souvent, car sa mise à jour est bien moins coûteuse.
@@ -363,5 +364,14 @@ Top-$k$ (S1 / S2, S3 / tas) & $O(n\log n)$ / $O(k)$, $O(h+k)$ / $O(n+k\log n)$ &
 \item \textbf{S2.} Une insertion par recherche dichotomique de la position puis décalage (\texttt{memmove}) réduirait le nombre de comparaisons, mais pas le nombre de décalages ($O(n)$).
 \end{itemize}
 
-Le programme respecte les contraintes du sujet : structures, tris et dichotomie écrits par le groupe, code modulaire, mémoire libérée, mesures par \texttt{clock()} et courbes gnuplot.
+\section*{Conclusion}
+L'implémentation décrite constitue un gestionnaire d'annuaire d'étudiants complet, qui confronte trois structures de stockage fondamentales sur les mêmes données. Ce programme en C remplit les objectifs suivants :
+\begin{itemize}
+\item Trois structures (liste chaînée S1, tableau trié S2, ABR S3) offrant toutes les fonctionnalités demandées : ajout, recherche, suppression, affichage trié et top-$k$ ;
+\item Une étude expérimentale rigoureuse : mesures par \texttt{clock()}, six courbes gnuplot, jeux de données meilleur et pire cas ;
+\item Une persistance robuste via un fichier binaire ;
+\item Une interface graphique qui regroupe l'ensemble du travail ;
+\item Une gestion mémoire explicite, sans fuite, et du code modulaire sans \texttt{qsort} ni \texttt{bsearch}.
+\end{itemize}
+Les complexités théoriques sont confirmées par les mesures : aucune structure n'est la meilleure partout, et le choix dépend de l'opération privilégiée. Le système pourrait évoluer vers un ABR auto-équilibré (AVL) afin de garantir $O(\log n)$ quelles que soient les données.
 \end{document}
