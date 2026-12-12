@@ -1,0 +1,367 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{etoolbox}
+\IfFileExists{french.ldf}{\usepackage[french]{babel}}{}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{multirow,listings,xcolor,graphicx,booktabs,array,float,hyperref,caption}
+\graphicspath{{images/}}
+\hypersetup{hidelinks}
+\setlength{\parskip}{3pt}
+\definecolor{kw}{RGB}{0,0,160}
+\definecolor{cm}{RGB}{0,110,0}
+\lstset{language=C,morekeywords={T_List,T_Node,Etudiant,Noeud,bool},
+  basicstyle=\ttfamily\fontsize{8.3}{10}\selectfont,keywordstyle=\color{kw}\bfseries,
+  commentstyle=\color{cm},breaklines=true,tabsize=4,showstringspaces=false,
+  frame=single,framerule=0.3pt,aboveskip=3pt,belowskip=3pt}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#3\linewidth]{#1}\caption{#2}\end{figure}}
+\newcommand{\figtwo}[4]{\noindent\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=\linewidth]{#1}\captionof{figure}{#2}\end{minipage}\hfill\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=\linewidth]{#3}\captionof{figure}{#4}\end{minipage}\par\medskip}
+\newcommand{\sect}[1]{\clearpage\section{#1}}
+\AtBeginDocument{\renewcommand{\tablename}{Tableau}\renewcommand{\figurename}{Figure}\renewcommand{\contentsname}{Table des matières}}
+
+\title{\vspace{-1cm}Gestionnaire d'annuaire d'étudiants\\[4pt]\large Mini-projet A : Comparaison de trois structures de stockage\\Rapport Technique}
+\author{DJEBBAR Malik Rayane \and BOUDRAA Ilyes \and BOUDRAA Abderrahmane \and CHETTOUH Yacine}
+\date{11 décembre 2026}
+
+\begin{document}
+\maketitle
+\begin{center}\small Université Abderrahmane Mira de Béjaïa --- Faculté des Sciences Exactes --- Département d'Informatique\\
+Module : Algorithmique et Complexité --- 2\textsuperscript{e} année Ingénieur --- 2026/2027\end{center}
+\vspace{2mm}
+
+\section*{Introduction}
+Une université souhaite gérer une base de plusieurs milliers d'étudiants. Chaque étudiant est décrit par son nom, son prénom, son âge, son sexe et ses notes dans cinq matières ; la moyenne générale sert de clé de tri et de recherche. Ce document décrit un gestionnaire d'annuaire en C qui implémente trois structures de stockage :
+\begin{itemize}
+\item \textbf{S1} : liste chaînée non triée (étudiants stockés dans l'ordre d'arrivée) ;
+\item \textbf{S2} : tableau trié par moyenne croissante (recherche dichotomique) ;
+\item \textbf{S3} : arbre binaire de recherche (ABR) indexé sur la moyenne.
+\end{itemize}
+L'objectif est de déterminer expérimentalement quelle structure convient le mieux selon l'opération et la taille de la base, en confrontant les mesures aux complexités théoriques.
+
+Le programme gère les trois structures (ajout, recherche, suppression, affichage trié, top-$k$), génère des bases aléatoires et des jeux meilleur/pire cas, assure la persistance dans un fichier binaire, mesure les temps (\texttt{clock()}), trace les courbes et regroupe l'ensemble dans une interface Raylib.
+Le code est écrit en C standard (\texttt{gcc}) ; l'interface utilise Raylib et les courbes sont tracées par gnuplot, lancé depuis le programme avec \texttt{system()}.
+
+Les structures de données, les tris et la recherche dichotomique sont écrits par le groupe (sans \texttt{qsort} ni \texttt{bsearch}). Les temps affichés dans ce rapport sont ceux relevés sur les courbes produites par le programme.
+
+\section{Organisation du projet}
+Le projet est modulaire : un couple \texttt{.h}/\texttt{.c} par structure de données.
+\begin{lstlisting}[language={}]
+.
+etudiant.h / .c          # Structure Etudiant, generateurs, fichier binaire
+listes_chainees.h / .c   # S1 : liste chainee (T_Node, T_List) + tri rapide
+tableaux.h / .c          # S2 : tableau trie, tris, dichotomie
+arbre.h / .c             # S3 : ABR (Noeud), suppression 3 cas, top-k
+benchmark.h / .c         # Mesures, fichiers .dat, script gnuplot, bonus tas max
+ui.h / .c                # Interface Raylib (menus, formulaires, courbes)
+main.c                   # Point d'entree
+etudiants.bin            # Fichier binaire de la base
+\end{lstlisting}
+\subsection{Répartition du travail}
+\begin{center}\small\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{8.1cm}@{}}\toprule
+Membre & Rôle principal & Périmètre technique et livrables\\\midrule
+DJEBBAR Malik Rayane & Rapport et S1 & Rédaction complète du rapport ; implémentation de S1 (liste chaînée non triée : ajout, recherche, suppression, tri rapide de liste, top-$k$)\\
+BOUDRAA Ilyes & Interface graphique et \texttt{etudiant.h} & Fenêtre, menus de navigation (S1/S2/S3), formulaires (ajout, recherche, suppression, génération de $n$), tableaux d'affichage paginés, intégration visuelle des courbes ; structure \texttt{Etudiant} (\texttt{etudiant.h})\\
+BOUDRAA Abderrahmane & S2, tris et socle des données & Implémentation de S2 (tableau trié par insertion), recherche dichotomique manuelle, tris manuels (sans \texttt{qsort}), top-$k$ ; générateurs de données (\texttt{rand()}, meilleur et pire cas) et gestionnaire de mémoire global (tests anti-fuites)\\
+CHETTOUH Yacine & S3, benchmarks et graphes gnuplot & Implémentation de S3 (ABR indexé sur la moyenne, gestion des doublons, suppression 3 cas, parcours croissant/décroissant, \texttt{detruit\_arbre()}), module de mesures (\texttt{clock()}) et tracé des courbes avec gnuplot\\\bottomrule
+\end{tabular}\end{center}
+
+\subsection{Choix de conception}
+\begin{itemize}
+\item \textbf{S1 : liste chaînée.} L'ajout en tête est en $O(1)$ et ne nécessite aucune réallocation, contrairement à un tableau dynamique. L'ajout en fin ($O(n)$) est aussi mesuré.
+\item \textbf{S2 : tableau trié} par moyenne croissante  (insertion avec maintien de l'ordre).
+\item \textbf{S3 : ABR.} Les moyennes identiques sont insérées dans le sous-arbre \emph{droit} (comparaison $\ge$) : aucun étudiant n'est perdu et la recherche les dénombre en poursuivant la descente.
+\item \textbf{Réels.} \texttt{comparer\_moyenne} utilise une tolérance $10^{-3}$ (\texttt{MOY\_EPS}).
+\item \textbf{Moyenne et chaînes.} Moyenne pondérée (coefficients $\{3,2,4,2,1\}$, somme 12) calculée une fois et stockée ; nom et prénom en tableaux de 50 \texttt{char}, copiés avec \texttt{snprintf}.
+\end{itemize}
+
+\section{Structures de données fondamentales}
+\subsection{Types : Etudiant, T\_Node / T\_List et Noeud}
+\begin{lstlisting}
+typedef struct{                     /* Etudiant (commun aux 3 structures) */
+    char nom[MAX_NOM];
+    char prenom[MAX_PRENOM];
+    int age;
+    char sexe;                      /* 'M' ou 'F' */
+    float notes[NB_MAT];
+    float moyenne;
+}Etudiant;
+
+typedef struct T_Node{              /* S1 : maillon de la liste chainee */
+    Etudiant value;
+    struct T_Node *next;
+}T_Node;
+typedef T_Node* T_List;
+
+typedef struct Noeud{               /* S3 : noeud de l'ABR */
+    Etudiant etudiant;
+    struct Noeud *gauche,*droite;
+}Noeud;
+\end{lstlisting}
+\sect{Fonctions : S1, liste chaînée}
+\texttt{ajouter\_tete} crée un maillon et le relie à l'ancienne tête : $O(1)$.
+\begin{lstlisting}
+T_List ajouter_tete(T_List l,Etudiant e){
+    T_List p=creer_maillon(e);
+    if(p==NULL) return l;
+    p->next=l;
+    return p;
+}
+\end{lstlisting}
+\texttt{ajouter\_fin} parcourt toute la liste : $O(n)$ par ajout, donc $O(n^2)$ pour $n$ ajouts.
+\begin{lstlisting}
+T_List ajouter_fin(T_List l,Etudiant e){
+    T_List p=creer_maillon(e),q;
+    if(p==NULL) return l;
+    if(l==NULL) return p;
+    for(q=l;q->next!=NULL;q=q->next);
+    q->next=p;
+    return l;
+}
+\end{lstlisting}
+\textbf{Tri rapide de liste} (pivot = premier maillon, aucune copie de données) : $O(n\log n)$ en moyenne, $O(n^2)$ si la liste est déjà triée. Il sert à l'affichage trié et au top-$k$ de S1.
+\begin{lstlisting}
+T_List tri_rapide_liste(T_List l){
+    T_List inf=NULL,sup=NULL,piv=l,p,q;
+    if(l==NULL||l->next==NULL) return l;
+    p=l->next;
+    while(p!=NULL){
+        q=p;p=p->next;
+        if(q->value.moyenne<piv->value.moyenne){
+            q->next=inf;inf=q;
+        }else{
+            q->next=sup;sup=q;
+        }
+    }
+    inf=tri_rapide_liste(inf);
+    sup=tri_rapide_liste(sup);
+    piv->next=sup;
+    if(inf==NULL) return piv;
+    for(q=inf;q->next;q=q->next);
+    q->next=piv;
+    return inf;
+}
+\end{lstlisting}
+\textbf{Suppression} avec un pointeur de pointeur (\texttt{T\_List *pp}) : aucun cas particulier pour la tête, $O(n)$.
+\begin{lstlisting}
+double supprimer_etudiant_liste(T_List *l,Etudiant e){
+    T_List *pp=l,p;
+    clock_t d=clock();
+    while(*pp!=NULL){
+        if(egal_etudiant(&(*pp)->value,&e)){
+            p=*pp;*pp=p->next;free(p);
+        }else pp=&(*pp)->next;
+    }
+    return (double)(clock()-d)/CLOCKS_PER_SEC;
+}
+\end{lstlisting}
+Les autres opérations : \texttt{recherche\_sequentielle\_liste} $O(n)$ (compte toutes les occurrences), \texttt{keme\_etudiant\_liste} (tri rapide puis lecture des $k$ derniers) $O(n\log n)$, \texttt{detruire\_liste} $O(n)$ (le maillon suivant est sauvegardé avant chaque \texttt{free}).
+
+\sect{Fonctions : S2, tableau trié}
+\textbf{Insertion} (principe du tri par insertion) : $O(n)$ par ajout, $O(n^2)$ pour $n$ ajouts ; meilleur cas $O(n)$ (données déjà croissantes), pire cas $O(n^2)$ (données décroissantes).
+\begin{lstlisting}
+void tri_insertion(Etudiant t[],int n){
+    int i,j;Etudiant tmp;
+    for(i=1;i<n;i++){
+        tmp=t[i];j=i-1;
+        while(j>=0&&t[j].moyenne>tmp.moyenne){
+            t[j+1]=t[j];j--;
+        }
+        t[j+1]=tmp;
+    }
+}
+\end{lstlisting}
+\textbf{Recherche dichotomique} en $O(\log n)$ : une première dichotomie localise la \emph{première} occurrence de la moyenne, une seconde (bornes décalées) la \emph{dernière} ; le nombre d'occurrences vaut \texttt{derniere-premiere+1}.
+\begin{lstlisting}
+while(deb<=fin){
+    mid=deb+(fin-deb)/2;
+    if(t[mid].moyenne==m){
+        premiere=mid;
+        fin=mid-1;
+    }else if(t[mid].moyenne<m){
+        deb=mid+1;
+    }else{
+        fin=mid-1;
+    }
+}
+/* 2e passe symetrique (deb=mid+1 si egal) -> derniere */
+\end{lstlisting}
+\textbf{Suppression} : le tableau est compacté en une seule passe ($O(n)$).
+\begin{lstlisting}
+double supprimer_etudiant(Etudiant t[],int *n,Etudiant e){
+    int i,j=0;
+    clock_t d=clock();
+    for(i=0;i<*n;i++){
+        if(!egal_etudiant(&t[i],&e)) t[j++]=t[i];
+    }
+    *n=j;
+    return (double)(clock()-d)/CLOCKS_PER_SEC;
+}
+\end{lstlisting}
+\textbf{Affichage trié et top-$k$.} S2 étant déjà trié, l'affichage croissant est un simple parcours $O(n)$ et le top-$k$ une lecture directe des $k$ derniers éléments, $O(k)$ ; ce sont les opérations où S2 est imbattable. Sa faiblesse est le coût de maintien de l'ordre : chaque insertion décale en moyenne la moitié du tableau.
+
+\sect{Fonctions : S3, arbre binaire de recherche}
+\textbf{Insertion} itérative (pointeur de pointeur) : $O(h)$, avec $h\approx\log n$ en moyenne et $h=n$ si les moyennes arrivent triées.
+\begin{lstlisting}
+void inserer_abr(Noeud **racine,Etudiant e){
+    Noeud **p=racine;
+    while(*p!=NULL){
+        if(comparer_moyenne(e.moyenne,(*p)->etudiant.moyenne)<0)
+            p=&(*p)->gauche;
+        else
+            p=&(*p)->droite;
+    }
+    *p=creer_noeud(e);
+}
+\end{lstlisting}
+\textbf{Suppression} : trois cas (feuille, un fils, deux fils). Dans le dernier cas, le nœud est remplacé par son successeur (minimum du sous-arbre droit), puis ce successeur est supprimé.
+\begin{lstlisting}
+static Noeud *supprimer_rec(Noeud *r,float m){
+    if(r==NULL) return NULL;
+    int c=comparer_moyenne(m,r->etudiant.moyenne);
+    if(c<0) r->gauche=supprimer_rec(r->gauche,m);
+    else if(c>0) r->droite=supprimer_rec(r->droite,m);
+    else{
+        if(!r->gauche&&!r->droite){free(r);return NULL;}
+        if(!r->gauche){Noeud *t=r->droite;free(r);return t;}
+        if(!r->droite){Noeud *t=r->gauche;free(r);return t;}
+        Noeud *s=minimum_abr(r->droite);
+        r->etudiant=s->etudiant;
+        r->droite=supprimer_rec(r->droite,s->etudiant.moyenne);
+    }
+    return r;
+}
+\end{lstlisting}
+\textbf{Top-$k$} : parcours en ordre décroissant (droite, nœud, gauche) qui s'arrête dès que $k$ étudiants sont collectés : $O(h+k)$.
+\begin{lstlisting}
+static int parcours_top_k(Noeud *r,Etudiant res[],int k,int *c){
+    if(r==NULL||*c>=k) return *c;
+    parcours_top_k(r->droite,res,k,c);
+    if(*c<k){res[*c]=r->etudiant;(*c)++;}
+    if(*c<k) parcours_top_k(r->gauche,res,k,c);
+    return *c;
+}
+\end{lstlisting}
+Le parcours infixe (gauche, nœud, droite) fournit l'affichage croissant en $O(n)$ ; \texttt{rechercher\_abr} poursuit à droite après chaque égalité pour compter tous les doublons ; \texttt{detruit\_arbre} libère l'arbre en postordre.
+
+\sect{Bonus, persistance et mémoire}
+\subsection{Bonus : top-$k$ avec un tas max}
+La base est copiée, un tas max est construit en $O(n)$ (\texttt{entasser} appliqué de $n/2-1$ à $0$), puis $k$ extractions coûtent $O(k\log n)$ : $O(n+k\log n)$ au total.
+\begin{lstlisting}
+static void entasser(Etudiant t[],int n,int i){
+    int max=i,g=2*i+1,d=2*i+2;
+    if(g<n&&t[g].moyenne>t[max].moyenne) max=g;
+    if(d<n&&t[d].moyenne>t[max].moyenne) max=d;
+    if(max!=i){
+        Etudiant tmp=t[i];t[i]=t[max];t[max]=tmp;
+        entasser(t,n,max);
+    }
+}
+\end{lstlisting}
+\paragraph{Bonus : ABR équilibré.} Le jeu \texttt{GEN\_EQUILIBRE} insère d'abord la moyenne du milieu, puis récursivement le milieu de chaque moitié (\texttt{remplir\_ordre\_equilibre}). Son temps d'insertion est comparé à celui de l'ABR dégénéré (moyennes croissantes) dans la section~\ref{sec:cas}.
+\subsection{Génération des données}
+\texttt{creer\_etudiant} calcule la moyenne ; \texttt{generer\_base(n,mode)} tire $n$ étudiants avec \texttt{rand()} selon cinq modes : aléatoire, croissant (pire cas ABR), décroissant (pire cas S2), constant (doublons) et équilibré (ordre médian, meilleur cas ABR).
+\subsection{Persistance binaire}
+\texttt{sauvegarder\_base\_binaire} écrit d'abord le nombre d'étudiants (\texttt{int}) puis le tableau complet avec un seul \texttt{fwrite}. \texttt{charger\_base\_binaire} relit le compteur, vérifie $0<n\le\texttt{MAX\_AFFICHAGE}$, alloue puis lit le tableau ; elle renvoie \texttt{NULL} si le fichier est absent ou invalide. Les trois structures sont reconstruites à partir de ce tableau (\texttt{charger\_dans\_les\_3\_structures}), ce qui garantit qu'elles contiennent exactement les mêmes données.
+\paragraph{Mémoire.} Chaque \texttt{malloc} a son \texttt{free} : \texttt{detruire\_liste} (S1), \texttt{free} du tableau (S2), \texttt{detruit\_arbre} (S3) ; le benchmark libère à chaque itération tous les objets temporaires.
+\subsection{Interface graphique Raylib}
+\texttt{main} initialise \texttt{rand()} puis appelle \texttt{lancer\_interface\_graphique()}. L'état global est regroupé dans la structure \texttt{UIState} : structure active, vue, mode de génération, champs de saisie, les trois structures et le dernier temps mesuré (affiché dans la barre d'état). Le panneau de gauche choisit la structure (S1, S2, S3), le mode de génération (aléatoire, croissant, décroissant, constant, équilibré) et la vue (liste ou courbes).
+
+\fig{ui_s1_liste.png}{S1 : liste non triée, dans l'ordre d'arrivée (100 étudiants générés)}{.32}
+
+\sect{Interface graphique : fonctionnalités}
+Les boutons du haut permettent de générer $N$ étudiants, d'afficher le top-$K$, de trier, d'ajouter un étudiant (formulaire : nom, prénom, âge, sexe, cinq notes) et de rechercher ou supprimer selon un critère (moyenne, nom, prénom, âge). Les boutons du bas enregistrent la base dans le fichier binaire ou quittent en le laissant vide. Les trois structures contiennent les mêmes données : S2 et S3 présentent les moyennes croissantes (4,69 ; 5,27 ; 5,81\dots), alors que S1 conserve l'ordre d'arrivée.
+\medskip
+\figtwo{ui_s2_liste.png}{S2 : tableau trié par moyenne croissante}{ui_s3_liste.png}{S3 : ABR, parcours infixe}
+\figtwo{ui_ajout.png}{Formulaire d'ajout d'un étudiant}{ui_recherche.png}{Recherche/suppression par critère}
+\figtwo{ui_topk.png}{Top-10 de S1 (temps : 0,030 ms)}{ui_generation.png}{Sélecteur du mode de génération (« Croissant »)}
+
+\sect{Protocole de mesure et complexités théoriques}
+\begin{itemize}
+\item Tailles : $n\in\{1000,5000,10000,15000,20000\}$ ; base aléatoire (\texttt{rand()}) pour le cas moyen.
+\item Temps mesurés avec \texttt{clock()}, en millisecondes.
+\item Opérations rapides (recherche) : répétées 200 fois, temps divisé par 200.
+\item Cible de recherche/suppression : étudiant situé au milieu de la base ; top-$k$ avec $k=10$.
+\item Résultats écrits dans six fichiers \texttt{.dat} ; un script \texttt{tracer.gp} est généré et lancé par \texttt{system("gnuplot tracer.gp")}, chaque graphe superposant les courbes des structures.
+\end{itemize}
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}lccc@{}}\toprule
+Opération & S1 liste & S2 tableau trié & S3 ABR (moy. / pire)\\\midrule
+Ajout (1 élément) & $O(1)$ tête, $O(n)$ fin & $O(n)$ & $O(\log n)$ / $O(n)$\\
+Ajout de $n$ éléments & $O(n)$ tête, $O(n^2)$ fin & $O(n^2)$ & $O(n\log n)$ / $O(n^2)$\\
+Recherche & $O(n)$ & $O(\log n)$ & $O(\log n)$ / $O(n)$\\
+Suppression & $O(n)$ & $O(n)$ & $O(\log n)$ / $O(n)$\\
+Affichage trié & $O(n\log n)$ & $O(n)$ & $O(n)$\\
+Top-$k$ & $O(n\log n)$ & $O(k)$ & $O(h+k)$\\
+Top-$k$ (tas max, bonus) & \multicolumn{3}{c}{$O(n+k\log n)$}\\\bottomrule
+\end{tabular}\captionof{table}{Complexités théoriques}\end{center}
+\textbf{Valeurs mesurées} (en ms, relevées sur les courbes ; $\approx$ = lecture graphique, « $\epsilon$ » = indiscernable de zéro, $<0{,}01$ ms) :
+\begin{center}\small\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}llccccc@{}}\toprule
+Opération & Structure & 1000 & 5000 & 10000 & 15000 & 20000\\\midrule
+\multirow{4}{*}{Ajout de $n$} & S1 tête & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$\\
+ & S1 fin & $\approx5$ & $\approx180$ & $\approx770$ & $\approx1820$ & $\approx3450$\\
+ & S2 & $\approx5$ & $\approx150$ & $\approx560$ & $\approx1270$ & $\approx2290$\\
+ & S3 & $\approx2$ & $\approx30$ & $\approx60$ & $\approx90$ & $\approx120$\\\midrule
+\multirow{3}{*}{Recherche} & S1 & 0,02 & 0,125 & 0,185 & 0,33 & 0,50\\
+ & S2 & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$\\
+ & S3 & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$\\\midrule
+\multirow{3}{*}{Suppression} & S1 & 0,04 & 0,13 & 0,25 & 0,42 & 0,53\\
+ & S2 & 0,05 & 0,19 & 0,38 & 0,55 & 0,73\\
+ & S3 & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$\\\midrule
+\multirow{3}{*}{Affichage trié} & S1 (tri rapide) & 0,3 & 1,8 & 4,9 & 8,3 & 14,4\\
+ & S2 & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\approx0{,}1$\\
+ & S3 (infixe) & 0,1 & 0,4 & 1,0 & 1,6 & 2,0\\\midrule
+\multirow{4}{*}{Top-10} & S1 (tri rapide) & 0,3 & 1,7 & 4,6 & 7,8 & 13,1\\
+ & S2 & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$\\
+ & S3 & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$ & $\epsilon$\\
+ & Tas max (bonus) & 0,1 & 0,4 & 0,85 & 1,4 & 1,9\\\bottomrule
+\end{tabular}\captionof{table}{Temps mesurés (ms)}\end{center}
+
+\sect{Résultats expérimentaux (1/2)}
+\figtwo{courbe_ajout.png}{Courbe 1 : ajout de $n$ étudiants}{courbe_recherche.png}{Courbe 2 : recherche par moyenne}
+\figtwo{courbe_suppression.png}{Courbe 3 : suppression d'un étudiant}{courbe_affichage_trie.png}{Courbe 4 : affichage trié croissant}
+\paragraph{Ajout de $n$ étudiants.} L'ajout en tête de S1 est quasi instantané. L'ajout en fin de S1 et l'insertion triée de S2 sont quadratiques : de 10\,000 à 20\,000 étudiants, le temps est multiplié par $\approx4{,}5$ (770 $\to$ 3450 ms) pour S1 fin et $\approx4{,}1$ (560 $\to$ 2290 ms) pour S2, soit le facteur 4 attendu. L'ABR croît presque linéairement (60 $\to$ 120 ms, facteur $\approx2$), comportement en $O(n\log n)$ : à 20\,000, il est $\approx29$ fois plus rapide que S1 fin et $\approx19$ fois plus que S2. Pour S1, le choix liste chaînée ou tableau n'a donc de sens que par la position d'insertion : en tête, la liste est optimale ; en fin, elle perd tout avantage.
+\paragraph{Recherche par moyenne.} La recherche séquentielle de S1 est linéaire (0,02 ms à 1000 étudiants, 0,50 ms à 20\,000 ; le facteur $\approx2{,}7$ entre 10\,000 et 20\,000, légèrement supérieur à 2, s'explique par les effets de cache sur une liste dispersée en mémoire). La dichotomie de S2 et la descente dans l'ABR de S3 restent sous 0,01 ms : leurs courbes sont confondues avec l'axe, ce qui illustre le $O(\log n)$ (une quinzaine de comparaisons pour 20\,000 éléments).
+\paragraph{Suppression d'un étudiant.} S1 et S2 sont linéaires (facteurs $\approx2{,}1$ et $\approx1{,}9$ entre 10\,000 et 20\,000). S2 est environ 1,4 fois plus lent que S1 à 20\,000 (0,73 contre 0,53 ms) car il doit recopier des structures \texttt{Etudiant} complètes lors du compactage. S3 reste négligeable : $O(h)$ avec $h\approx\log n$.
+\paragraph{Affichage trié croissant.} S1 doit d'abord trier : 14,4 ms à 20\,000, facteur $\approx2{,}9$ entre 10\,000 et 20\,000 (cohérent avec $O(n\log n)$ et les effets de cache). Le parcours infixe de S3 est linéaire (1,0 $\to$ 2,0 ms), soit $\approx7$ fois moins que S1. S2, déjà trié, ne coûte qu'un parcours : courbe presque confondue avec l'axe.
+
+\sect{Résultats expérimentaux (2/2)}\label{sec:cas}
+\figtwo{courbe_topk.png}{Courbe 5 : top-10 (S1, S2, S3, tas max)}{courbe_meilleur_pire_cas.png}{Courbe 6 : meilleur cas contre pire cas}
+\paragraph{Top-$k$ avec $k=10$.} S1 est le plus lent (13,1 ms à 20\,000) car il trie toute la liste pour ne lire que 10 éléments. Le tas max est nettement meilleur (1,9 ms, $\approx7$ fois plus rapide) : sa construction en $O(n)$ domine, les 10 extractions étant négligeables. S2 (lecture directe) et S3 (parcours décroissant arrêté après $k$) sont indiscernables de zéro.
+\paragraph{Meilleur cas et pire cas.} Pour S2, le meilleur cas (données croissantes, aucun décalage) reste proche de zéro tandis que le pire cas (décroissant) atteint $\approx4650$ ms à 20\,000, soit environ deux fois le cas aléatoire (2290 ms) : chaque insertion décale tout le tableau au lieu de la moitié. Pour S3, des moyennes insérées en ordre croissant dégénèrent l'ABR en liste (hauteur $n$) : $\approx2750$ ms contre $\approx110$ ms en ordre médian, soit un écart d'un facteur $\approx25$. Le pire cas de S2 reste $\approx1{,}7$ fois plus lent que celui de l'ABR dégénéré.
+\begin{center}\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}p{2.3cm}p{3.8cm}p{4.9cm}p{3.6cm}@{}}\toprule
+Structure & Meilleur cas & Pire cas & Écart observé ($n=20000$)\\\midrule
+S1 ajout tête & indifférent, $O(1)$ & indifférent & aucun\\
+S1 tri rapide & aléatoire, $O(n\log n)$ & liste déjà triée (pivot en tête), $O(n^2)$ & non mesuré\\
+S2 insertion & \texttt{GEN\_CROISSANT}, $O(n)$ ($\approx0$ ms) & \texttt{GEN\_DECROISSANT}, $O(n^2)$ ($\approx4650$ ms) & facteur $>1000$\\
+S3 ABR & \texttt{GEN\_EQUILIBRE}, $O(n\log n)$ ($\approx110$ ms) & \texttt{GEN\_CROISSANT}, ABR dégénéré, $O(n^2)$ ($\approx2750$ ms) & facteur $\approx25$\\\bottomrule
+\end{tabular}\captionof{table}{Jeux de données meilleur et pire cas}\end{center}
+\subsection*{Synthèse : complexité théorique et tendance observée}
+\begin{center}\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}p{3.6cm}p{5.4cm}p{5.6cm}@{}}\toprule
+Opération (structures) & Complexité théorique & Tendance observée (10\,000 $\to$ 20\,000)\\\midrule
+Ajout de $n$ (S1 tête / S1 fin / S2 / S3) & $O(n)$ / $O(n^2)$ / $O(n^2)$ / $O(n\log n)$ & $\approx0$ / $\times4{,}5$ / $\times4{,}1$ / $\times2$\\
+Recherche (S1 / S2, S3) & $O(n)$ / $O(\log n)$ & $\times2{,}7$ / $<0{,}01$ ms\\
+Suppression (S1 / S2 / S3) & $O(n)$ / $O(n)$ / $O(\log n)$ & $\times2{,}1$ / $\times1{,}9$ / $<0{,}01$ ms\\
+Affichage trié (S1 / S2 / S3) & $O(n\log n)$ / $O(n)$ / $O(n)$ & $\times2{,}9$ / $\approx0$ / $\times2$\\
+Top-$k$ (S1 / S2, S3 / tas) & $O(n\log n)$ / $O(k)$, $O(h+k)$ / $O(n+k\log n)$ & $\times2{,}9$ / $<0{,}01$ ms / $\times2{,}2$\\\bottomrule
+\end{tabular}\captionof{table}{Complexité théorique et tendance observée}\end{center}
+\subsection*{Conclusion}
+\begin{itemize}
+\item \textbf{Privilégier les ajouts :} S1 avec insertion en tête ($O(1)$) ; parmi les structures ordonnées, S3 est loin devant S2.
+\item \textbf{Privilégier les recherches :} S2 (dichotomie) ou S3 en $O(\log n)$, contre $O(n)$ pour S1 ; S3 reste préférable si la base évolue souvent, car sa mise à jour est bien moins coûteuse.
+\item \textbf{Privilégier l'affichage trié et le top-$k$ :} S2, déjà trié ; S3 en second ; le tas max est la meilleure option pour S1.
+\item \textbf{Compromis général :} S3 offre de bonnes performances sur toutes les opérations \emph{à condition} que l'arbre reste équilibré ; avec des données déjà triées il s'effondre (facteur $\approx25$), d'où l'intérêt de l'insertion par ordre médian.
+\end{itemize}
+\subsection*{Limites de l'étude et perspectives}
+\begin{itemize}
+\item \textbf{Précision des mesures.} Les temps sont relevés avec \texttt{clock()} sur seulement cinq tailles ; les opérations très rapides (recherche, top-$k$ de S2 et S3) tombent sous la résolution de l'horloge, d'où les valeurs « $<0{,}01$ ms ». Les valeurs chiffrées du rapport sont lues sur les courbes et restent approximatives.
+\item \textbf{Cas défavorable de S1.} Le tri rapide de liste choisit le premier maillon comme pivot : sur une liste déjà triée il devient quadratique. Un pivot médian ou aléatoire corrigerait ce défaut.
+\item \textbf{ABR.} L'ABR n'est pas auto-équilibré : un arbre AVL ou rouge-noir garantirait $O(\log n)$ même sur des données triées, au prix d'une insertion plus complexe.
+\item \textbf{S2.} Une insertion par recherche dichotomique de la position puis décalage (\texttt{memmove}) réduirait le nombre de comparaisons, mais pas le nombre de décalages ($O(n)$).
+\end{itemize}
+
+Le programme respecte les contraintes du sujet : structures, tris et dichotomie écrits par le groupe, code modulaire, mémoire libérée, mesures par \texttt{clock()} et courbes gnuplot.
+\end{document}
